@@ -18,6 +18,15 @@ export const projects: Project[] = [
     tags: ["React Three Fiber", "Front / Back"],
   },
   {
+    link: "https://message-in-a-bottle.simondaguetkargl.fr/",
+    image: "/projects/project_message_in_a_bottle.webp",
+    imageAlt: "Message in a bottle",
+    title: "Message in a bottle",
+    description:
+      "Projet scolaire pour Gobelins. Nous étions en groupes de 3 : 1 dev, 2 créas. Il fallait inventer une messagerie originale : ici, l'utilisateur envoie une bouteille à la mer, et peut recevoir des messages d'autres personnes de manière aléatoire et anonyme",
+    tags: ["Three.js", "TSL", "Blender"],
+  },
+  {
     link: "https://interactive-posters.simondaguetkargl.fr/",
     image: "/projects/project_interactive_posters.webp",
     imageAlt: "Posters webgl interactifs",
@@ -79,15 +88,6 @@ export const projects: Project[] = [
     description:
       "Site présentant une remise en question de la création d'une application web, pour des raisons éthiques et écologiques",
     tags: ["Print / web", "Retour d'expérience"],
-  },
-  {
-    link: "https://treejs-one.vercel.app/",
-    image: "/projects/project_treejs.webp",
-    imageAlt: "Projet Tree.js",
-    title: "Tree.js",
-    description:
-      "Premier site que j'avais réalisé avec Three.JS. La plante grandit au scroll de l'utilisateur et son animation est faite sur Blender",
-    tags: ["Three.js", "GSAP", "Blender"],
   },
   {
     link: "https://airann.itch.io/rhumflow",
