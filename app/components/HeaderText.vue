@@ -7,7 +7,7 @@
         href="https://www.gobelins.fr/design/formations/di51-expert-creation-numerique-interactive"
         target="_blank"
         rel="noopener noreferrer"
-        title="nouvelle fenêtre, site de Gobelins"
+        title="Gobelins Paris (nouvelle fenêtre)"
         translate="no"
         >Gobelins Paris</a
       >, ex
@@ -15,7 +15,7 @@
         href="https://www.mmibordeaux.com/"
         target="_blank"
         rel="noopener noreferrer"
-        title="nouvelle fenêtre, site de MMI Bordeaux"
+        title="MMI Bordeaux (nouvelle fenêtre)"
         translate="no"
         >MMI Bordeaux</a
       >

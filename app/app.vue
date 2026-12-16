@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { profile, SITE_URL } from "~/data/profile";
+import { projects } from "~/data/projects";
 
-const SITE_URL = "https://simondaguetkargl.fr";
 const description =
   "Portfolio de Simon Daguet-Kargl, je suis un développeur front-end basé sur Paris et Nantes. Découvrez mon portfolio de développeur frontend. Étudiant à Gobelins Paris.";
 
@@ -18,7 +19,6 @@ useSeoMeta({
   ogLocale: "fr_FR",
   ogImage: `${SITE_URL}/favicon.jpg`,
   ogImageAlt: "Simon Daguet-Kargl, développeur front-end",
-  // l'image partagée est carrée (240px) : la grande carte Twitter la recadrerait
   twitterCard: "summary",
   twitterTitle: "Simon Daguet-Kargl | Développeur Front-end Paris",
   twitterDescription: description,
@@ -29,36 +29,50 @@ useSeoMeta({
   themeColor: "#1A1A1A",
 });
 
-// Données structurées : aide Google à identifier la personne derrière le site
-useHead({
-  script: [
+const person = { "@id": `${SITE_URL}/#person` };
+const structuredData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    { "@type": "WebSite", url: `${SITE_URL}/`, name: profile.name, publisher: person },
     {
-      type: "application/ld+json",
-      innerHTML: JSON.stringify({
-        "@context": "https://schema.org",
+      "@type": "ProfilePage",
+      url: `${SITE_URL}/`,
+      mainEntity: {
+        ...person,
         "@type": "Person",
-        name: "Simon Daguet-Kargl",
+        name: profile.name,
         url: `${SITE_URL}/`,
         image: `${SITE_URL}/favicon.jpg`,
-        jobTitle: "Développeur front-end",
-        email: "mailto:simondaguetkargl@gmail.com",
-        address: { "@type": "PostalAddress", addressLocality: "Paris", addressCountry: "FR" },
-        alumniOf: [
-          { "@type": "CollegeOrUniversity", name: "Gobelins Paris" },
-          { "@type": "CollegeOrUniversity", name: "MMI Bordeaux" },
-        ],
-        knowsAbout: ["Three.js", "WebGPU", "Vue.js", "Nuxt", "React", "Blender", "GSAP"],
-        sameAs: [
-          "https://github.com/simdgtk/",
-          "https://www.behance.net/simdgtk",
-          "https://www.linkedin.com/in/simon-daguet-kargl/",
-        ],
-      }),
+        description: profile.summary,
+        jobTitle: profile.jobTitle,
+        email: `mailto:${profile.email}`,
+        telephone: profile.phone,
+        address: profile.locations.map((addressLocality) => ({ "@type": "PostalAddress", addressLocality, addressCountry: "FR" })),
+        worksFor: { "@type": "Organization", name: "WAWWW", url: "https://www.wawww.studio/fr" },
+        alumniOf: profile.education.map(({ school, url }) => ({ "@type": "CollegeOrUniversity", name: school, url })),
+        hasCredential: profile.certifications.map((name) => ({ "@type": "EducationalOccupationalCredential", name })),
+        knowsLanguage: profile.languages.map((l) => l.name),
+        knowsAbout: profile.skills,
+        sameAs: Object.values(profile.links),
+      },
+      hasPart: projects.map((p) => ({
+        "@type": "CreativeWork",
+        name: p.title,
+        description: p.description,
+        url: p.link,
+        image: `${SITE_URL}${p.image}`,
+        keywords: p.tags.join(", "),
+        creator: person,
+      })),
     },
   ],
+};
+
+useHead({
+  link: [{ rel: "alternate", type: "text/plain", href: "/llms.txt" }],
+  script: [{ type: "application/ld+json", innerHTML: JSON.stringify(structuredData) }],
 });
 
-// Les soulignés des liens apparaissent une fois la scène 3D chargée (page d'accueil)
 const route = useRoute();
 const modelsLoaded = useModelsLoaded();
 useHead({
@@ -69,9 +83,7 @@ useHead({
   },
 });
 
-// Lenis piloté par le ticker GSAP, ScrollTrigger synchronisé sur le scroll Lenis
 const lenis = useLenis(ScrollTrigger.update);
-// pas de scroll lissé si l'utilisateur a demandé de réduire les animations
 const reducedMotion = ref(false);
 const lenisOptions = computed(() => ({ infinite: true, smoothWheel: !reducedMotion.value }));
 const update = (time: number) => lenis.value?.raf(time * 1000);

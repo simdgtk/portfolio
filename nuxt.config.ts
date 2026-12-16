@@ -1,4 +1,3 @@
-// https://nuxt.com/docs/api/configuration/nuxt-config
 const immutable = {
   headers: { "cache-control": "public, max-age=31536000, immutable" },
 };
@@ -27,6 +26,10 @@ export default defineNuxtConfig({
     "/projects/**": immutable,
     "/environment_maps/**": immutable,
     "/models/**": immutable,
+  },
+
+  nitro: {
+    prerender: { routes: ["/llms.txt"] },
   },
 
   app: {

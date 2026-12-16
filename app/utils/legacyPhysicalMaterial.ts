@@ -29,7 +29,6 @@ interface LightingContext {
 const lightingContext = (builder: NodeBuilder) =>
   builder.context as unknown as LightingContext;
 
-// Courbe d'Estevez & Kulla 2017 telle qu'implémentée jusqu'à three r181
 const IBLSheenBRDFLegacy = Fn(
   ([normal, viewDir, roughness]: [Node<"vec3">, Node<"vec3">, Node<"float">]) => {
     const dotNV = normal.dot(viewDir).saturate();
@@ -66,14 +65,12 @@ class LegacyPhysicalLightingModel extends PhysicalLightingModel {
     dispersion: boolean,
     retroreflection: boolean,
   ) {
-    // le sheen natif est désactivé, il est recalculé à l'ancienne ci-dessous
     super(clearcoat, false, iridescence, anisotropy, transmission, dispersion, retroreflection);
     this.legacySheen = useSheen;
   }
 
   override indirect(builder: NodeBuilder) {
     if (this.iridescence) {
-      // ≤ r185 : la diffusion multiple IBL utilisait directement le Fresnel irisé
       this.iridescenceF0Dielectric = this.iridescenceFresnel;
       this.iridescenceF0Metallic = this.iridescenceFresnel;
     }
@@ -87,7 +84,6 @@ class LegacyPhysicalLightingModel extends PhysicalLightingModel {
     super.indirectSpecular(builder);
     if (!this.legacySheenIndirect) return;
 
-    // ≤ r181 : seul l'éclairage de l'environnement alimente le sheen
     const { iblIrradiance } = lightingContext(builder);
     this.legacySheenIndirect.addAssign(
       iblIrradiance.mul(sheen, IBLSheenBRDFLegacy(normalView, positionViewDirection, sheenRoughness)),
@@ -103,7 +99,6 @@ class LegacyPhysicalLightingModel extends PhysicalLightingModel {
     super.finish(builder);
     if (!this.legacySheenIndirect) return;
 
-    // ≤ r181 : compensation d'énergie approchée appliquée à toute la couche de base
     const { outgoingLight } = lightingContext(builder);
     const energyComp = sheen.r.max(sheen.g).max(sheen.b).mul(0.157).oneMinus();
     outgoingLight.assign(outgoingLight.mul(energyComp).add(this.legacySheenIndirect));

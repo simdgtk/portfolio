@@ -25,7 +25,6 @@ type Vec3 = [number, number, number];
 interface FloatingModel {
   url: string;
   rotation: Vec3;
-  /** Sens du parallax à la souris */
   parallax: 1 | -1;
   layout: (width: number, height: number) => { position: Vec3; scale: Vec3 };
 }
@@ -72,7 +71,6 @@ onMounted(async () => {
   let width = window.innerWidth;
   let height = window.innerHeight;
 
-  // Scène
   const scene = new Scene();
   scene.add(new AmbientLight(0xffffff), new HemisphereLight(0xffffff, 0x000000, 6));
 
@@ -116,7 +114,6 @@ onMounted(async () => {
 
   const objects: (Object3D | undefined)[] = [];
 
-  // Parallax à la souris
   const parallaxTarget = { x: 0, y: 0 };
   const parallaxCurrent = { x: 0, y: 0 };
   const mouseTarget = { x: 0.5, y: 0.5 };

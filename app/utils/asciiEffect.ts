@@ -1,6 +1,3 @@
-// Effet ASCII au survol, en TSL (WebGPU, avec repli WebGL2 automatique).
-// Basé sur le tutoriel d'Alexandre PUJOL :
-// https://medium.com/@alexandre.pujol/ascii-hover-effect-with-shader-and-post-processing-part-1-589064c33385
 import { CanvasTexture, Color, NearestFilter, Vector2 } from "three/webgpu";
 import type { TextureNode } from "three/webgpu";
 import {
@@ -30,10 +27,8 @@ interface AsciiOptions {
   characters?: string;
   font?: string;
   fontSize?: number;
-  /** Taille d'une cellule ASCII, en pixels CSS */
   cellSize?: number;
   color?: string;
-  /** Rayon du cercle révélé autour de la souris (en UV, corrigé du ratio) */
   radius?: number;
 }
 
@@ -57,7 +52,6 @@ function createCharactersTexture(characters: string, font: string, fontSize: num
   const atlas = new CanvasTexture(canvas);
   atlas.magFilter = atlas.minFilter = NearestFilter;
   atlas.generateMipmaps = false;
-  // v = 0 en haut de l'atlas, comme screenUV
   atlas.flipY = false;
   return atlas;
 }
@@ -77,12 +71,10 @@ export function asciiEffect(
   const atlas = createCharactersTexture(characters, font, fontSize);
 
   const uResolution = uniform(new Vector2(window.innerWidth, window.innerHeight));
-  /** Position de la souris en UV, origine en bas à gauche */
   const uMouse = uniform(new Vector2(0.5, 0.5));
   const uColor = uniform(new Color(color));
 
   const node = Fn(() => {
-    // screenUV : origine en haut à gauche
     const uv = screenUV;
     const cells = uResolution.div(cellSize);
     const pixelizedUV = floor(uv.mul(cells)).add(0.5).div(cells);
@@ -91,7 +83,6 @@ export function asciiEffect(
     const pixelized = input.sample(pixelizedUV);
     const grey = dot(pixelized.rgb, vec3(0.299, 0.587, 0.114));
 
-    // Cercle pixellisé aux contours organiques autour de la souris
     const pixelSize = 0.01;
     const aspect = uResolution.x.div(uResolution.y);
     const p = floor(vec2(uv.x.mul(aspect), uv.y.oneMinus()).div(pixelSize)).mul(pixelSize);
@@ -103,7 +94,6 @@ export function asciiEffect(
       .add(cos(p.x.mul(120)).mul(sin(p.y.mul(90))).mul(0.01));
     const circle = step(distance(p, m), float(radius).add(organicNoise));
 
-    // Caractère choisi selon la luminosité de la cellule
     const index = floor(float(glyphCount - 1).mul(grey));
     const glyphCell = vec2(mod(index, ATLAS_PER_ROW), floor(index.div(ATLAS_PER_ROW)));
     const glyphUV = glyphCell.add(fract(uv.mul(cells))).div(ATLAS_PER_ROW);

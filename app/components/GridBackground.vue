@@ -5,7 +5,6 @@ const props = defineProps<{
 }>();
 
 const CELL_SIZE = 50;
-// décalage de 8px pour ne pas coller au bord
 const OFFSET = 8;
 const HIGHLIGHT_DURATION = 2500;
 const COLOR_DURATION = 200;

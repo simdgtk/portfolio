@@ -1,4 +1,3 @@
-// Petite animation ASCII affichée dans la console quand les devtools sont ouverts
 const FRAMES = [
   `
                                  =%%=
@@ -201,7 +200,6 @@ const FRAMES = [
 
 const FRAME_INTERVAL = 200;
 const MAX_FRAMES_BEFORE_CLEAR = 30;
-// écart fenêtre / viewport au-delà duquel on considère les devtools ouverts
 const DEVTOOLS_THRESHOLD = 160;
 
 export function useConsoleArt() {

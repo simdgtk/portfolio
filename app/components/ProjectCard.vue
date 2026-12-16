@@ -11,7 +11,6 @@ let ctx: gsap.Context | undefined;
 let mountedTimeout: ReturnType<typeof setTimeout> | undefined;
 
 onMounted(() => {
-  // attend que la mise en page (polices, images) soit stable avant de calculer les triggers
   mountedTimeout = setTimeout(() => {
     ctx = gsap.context(() => {
       gsap.fromTo(

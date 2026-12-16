@@ -22,34 +22,34 @@ onBeforeUnmount(() => clearTimeout(copyTimeout));
   <nav class="links-list" aria-label="Liens et contact">
     <ul>
       <li>
-        <a href="/simon_daguet_kargl_cv.pdf" target="_blank" rel="noopener" title="nouvelle fenêtre, mon CV">CV</a>
+        <a href="/simon_daguet_kargl_cv.pdf" target="_blank" rel="noopener" title="CV de Simon Daguet-Kargl en PDF (nouvelle fenêtre)">CV</a>
       </li>
       <li>
         <a
 href="https://github.com/simdgtk/" target="_blank" rel="noopener"
-          title="nouvelle fenêtre, mon Github">Github</a>
+          title="Github (nouvelle fenêtre)">Github</a>
       </li>
       <li>
         <a
 href="https://www.behance.net/simdgtk" target="_blank" rel="noopener"
-          title="nouvelle fenêtre, mon Behance">Behance</a>
+          title="Behance (nouvelle fenêtre)">Behance</a>
       </li>
       <li>
         <a
 href="https://www.linkedin.com/in/simon-daguet-kargl/" target="_blank" rel="noopener"
-          title="nouvelle fenêtre, mon Linkedin">Linkedin</a>
+          title="Linkedin (nouvelle fenêtre)">Linkedin</a>
       </li>
       <li>
         <NuxtLink to="/mentions-legales">Mentions légales</NuxtLink>
       </li>
       <li>
-        <a href="tel:+33768442459" title="ouverture d'un service téléphonique">+(33)7 68 44 24 59</a>
+        <a href="tel:+33768442459" title="Appeler le +33 7 68 44 24 59">+(33)7 68 44 24 59</a>
       </li>
       <li>
         <button
           type="button"
           class="links-list__mail"
-          title="copier le mail"
+          :title="`Copier l'adresse mail ${EMAIL}`"
           aria-live="polite"
           @click="copyEmail"
         >

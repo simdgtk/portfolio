@@ -31,7 +31,7 @@
           href="https://www.wawww.studio/fr"
           target="_blank"
           rel="noopener"
-          title="nouvelle fenêtre, Studio WAWWW"
+          title="Studio WAWWW (nouvelle fenêtre)"
           translate="no"
           >WAWWW</a
         >
