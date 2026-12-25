@@ -1,3 +1,20 @@
+// Réduites aux caractères d'Europe de l'Ouest et aux graisses du site, 400 à 500.
+@font-face {
+  font-family: "EB Garamond";
+  src: url("~/assets/fonts/eb-garamond.woff2") format("woff2");
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "EB Garamond";
+  src: url("~/assets/fonts/eb-garamond-italic.woff2") format("woff2");
+  font-weight: 400 500;
+  font-style: italic;
+  font-display: swap;
+}
+
 * {
   font-family: "EB Garamond", serif;
   font-optical-sizing: auto;

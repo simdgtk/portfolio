@@ -1,112 +1,73 @@
-import { CanvasTexture, Color, NearestFilter, Vector2 } from "three/webgpu";
-import type { TextureNode } from "three/webgpu";
-import {
-  Fn,
-  cos,
-  distance,
-  dot,
-  float,
-  floor,
-  fract,
-  mix,
-  mod,
-  screenUV,
-  sin,
-  step,
-  texture,
-  uniform,
-  vec2,
-  vec3,
-  vec4,
-} from "three/tsl";
-
 const ATLAS_SIZE = 1024;
 const ATLAS_PER_ROW = 16;
 
-interface AsciiOptions {
-  characters?: string;
-  font?: string;
-  fontSize?: number;
-  cellSize?: number;
-  color?: string;
-  radius?: number;
-}
+const CHARACTERS = [...` ░▒Ǿ▄Δab[/><±Σ∑$§▌ABCWXgjkstyz2359¢"',:~\\|*`];
+const FONT = "70px arial";
+export const CELL_SIZE = 8; // en pixels CSS
+const RADIUS = 0.15;
 
-function createCharactersTexture(characters: string, font: string, fontSize: number) {
+export function drawCharacters() {
   const canvas = document.createElement("canvas");
   const cell = ATLAS_SIZE / ATLAS_PER_ROW;
   canvas.width = canvas.height = ATLAS_SIZE;
 
   const context = canvas.getContext("2d")!;
-  context.font = `${fontSize}px ${font}`;
+  context.font = FONT;
   context.textAlign = "center";
   context.textBaseline = "middle";
   context.fillStyle = "#fff";
 
-  [...characters].forEach((char, i) => {
+  CHARACTERS.forEach((char, i) => {
     const x = i % ATLAS_PER_ROW;
     const y = Math.floor(i / ATLAS_PER_ROW);
     context.fillText(char, x * cell + cell / 2, y * cell + cell / 2);
   });
-
-  const atlas = new CanvasTexture(canvas);
-  atlas.magFilter = atlas.minFilter = NearestFilter;
-  atlas.generateMipmaps = false;
-  atlas.flipY = false;
-  return atlas;
+  return canvas;
 }
 
-export function asciiEffect(
-  input: TextureNode,
-  {
-    characters = ` ░▒Ǿ▄Δab[/><±Σ∑$§▌ABCWXgjkstyz2359¢"',:~\\|*`,
-    font = "arial",
-    fontSize = 70,
-    cellSize = 8,
-    color = "#ffffff",
-    radius = 0.15,
-  }: AsciiOptions = {},
-) {
-  const glyphCount = [...characters].length;
-  const atlas = createCharactersTexture(characters, font, fontSize);
+// Autour de la souris, l'image devient des lettres. Partout, elle passe des couleurs linéaires à l'écran.
+export const asciiFragment = /* glsl */ `#version 300 es
+precision highp float;
 
-  const uResolution = uniform(new Vector2(window.innerWidth, window.innerHeight));
-  const uMouse = uniform(new Vector2(0.5, 0.5));
-  const uColor = uniform(new Color(color));
+uniform sampler2D uScene;
+uniform sampler2D uCharacters;
+uniform vec2 uOrigin; // coin bas gauche de la zone dessinée, en pixels du canvas
+uniform vec2 uPixels; // taille du canvas
+uniform vec2 uResolution; // la même, en pixels CSS
+uniform vec2 uMouse;
+out vec4 outColor;
 
-  const node = Fn(() => {
-    const uv = screenUV;
-    const cells = uResolution.div(cellSize);
-    const pixelizedUV = floor(uv.mul(cells)).add(0.5).div(cells);
+const float PIXEL_SIZE = 0.01;
+const float PER_ROW = ${ATLAS_PER_ROW}.0;
 
-    const base = input.sample(uv);
-    const pixelized = input.sample(pixelizedUV);
-    const grey = dot(pixelized.rgb, vec3(0.299, 0.587, 0.114));
+vec4 ascii(vec2 uv) {
+  vec2 cells = uResolution / ${CELL_SIZE}.0;
+  vec2 center = (floor(uv * cells) + 0.5) / cells;
+  vec2 pixel = vec2(center.x, 1.0 - center.y) * uPixels - uOrigin;
+  vec4 pixelized = texture(uScene, pixel / vec2(textureSize(uScene, 0)));
+  float grey = dot(pixelized.rgb, vec3(0.299, 0.587, 0.114));
 
-    const pixelSize = 0.01;
-    const aspect = uResolution.x.div(uResolution.y);
-    const p = floor(vec2(uv.x.mul(aspect), uv.y.oneMinus()).div(pixelSize)).mul(pixelSize);
-    const m = floor(vec2(uMouse.x.mul(aspect), uMouse.y).div(pixelSize)).mul(pixelSize);
-    const organicNoise = sin(p.x.mul(50))
-      .mul(cos(p.y.mul(30)))
-      .mul(0.02)
-      .add(sin(p.x.mul(80).add(p.y.mul(60))).mul(0.015))
-      .add(cos(p.x.mul(120)).mul(sin(p.y.mul(90))).mul(0.01));
-    const circle = step(distance(p, m), float(radius).add(organicNoise));
-
-    const index = floor(float(glyphCount - 1).mul(grey));
-    const glyphCell = vec2(mod(index, ATLAS_PER_ROW), floor(index.div(ATLAS_PER_ROW)));
-    const glyphUV = glyphCell.add(fract(uv.mul(cells))).div(ATLAS_PER_ROW);
-    const glyph = texture(atlas, glyphUV).r;
-
-    const ascii = vec4(uColor.mul(glyph), pixelized.a);
-    return mix(base, ascii, circle);
-  })();
-
-  return {
-    node,
-    setSize: (width: number, height: number) => uResolution.value.set(width, height),
-    setMouse: (x: number, y: number) => uMouse.value.set(x, y),
-    dispose: () => atlas.dispose(),
-  };
+  float index = floor(${CHARACTERS.length - 1}.0 * grey);
+  vec2 glyph = vec2(mod(index, PER_ROW), floor(index / PER_ROW));
+  return vec4(vec3(texture(uCharacters, (glyph + fract(uv * cells)) / PER_ROW).r), pixelized.a);
 }
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / uPixels;
+  float aspect = uResolution.x / uResolution.y;
+  vec2 p = floor(vec2(uv.x * aspect, uv.y) / PIXEL_SIZE) * PIXEL_SIZE;
+  vec2 m = floor(vec2(uMouse.x * aspect, uMouse.y) / PIXEL_SIZE) * PIXEL_SIZE;
+  float noise = sin(p.x * 50.0) * cos(p.y * 30.0) * 0.02
+    + sin(p.x * 80.0 + p.y * 60.0) * 0.015
+    + cos(p.x * 120.0) * sin(p.y * 90.0) * 0.01;
+
+  vec4 color = distance(p, m) <= ${RADIUS} + noise ? ascii(vec2(uv.x, 1.0 - uv.y)) : texelFetch(uScene, ivec2(gl_FragCoord.xy - uOrigin), 0);
+  if (color.a <= 0.0) {
+    outColor = vec4(0.0);
+    return;
+  }
+  vec3 linear = color.rgb / color.a;
+  vec3 srgb = mix(pow(linear, vec3(0.41666)) * 1.055 - 0.055, linear * 12.92, lessThanEqual(linear, vec3(0.0031308)));
+  outColor = vec4(srgb * color.a, color.a);
+}
+`;

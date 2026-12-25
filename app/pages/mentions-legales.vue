@@ -1,6 +1,14 @@
 <script setup lang="ts">
+const title = "Mentions légales - Simon Daguet-Kargl";
+const description = "Éditeur, hébergeur et crédits du portfolio de Simon Daguet-Kargl.";
+
 useSeoMeta({
-  title: "Mentions légales - Simon Daguet-Kargl",
+  title,
+  description,
+  ogTitle: title,
+  ogDescription: description,
+  twitterTitle: title,
+  twitterDescription: description,
   robots: "noindex, nofollow",
 });
 </script>

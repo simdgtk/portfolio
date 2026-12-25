@@ -10,7 +10,7 @@
   left: 0;
   width: 100vw;
   height: 100dvh;
-  background: repeat url("/images/grain.webp");
+  background: repeat url("/images/grain.png");
   z-index: 100;
   image-rendering: pixelated;
   opacity: 0.8;

@@ -5,6 +5,9 @@ export const profile = {
   jobTitle: "Développeur front-end créatif",
   summary:
     "Simon Daguet-Kargl est un développeur front-end et web créatif basé à Paris et Nantes, spécialisé en 3D temps réel pour le web (Three.js, WebGPU, TSL, shaders GLSL) et en interfaces animées (Vue.js, Nuxt, React, GSAP). Il est alternant au studio WAWWW depuis mai 2025 et étudiant à Gobelins Paris.",
+  // Le texte sous le titre dans Google et dans les aperçus de liens : 160 signes au plus.
+  description:
+    "Développeur front-end créatif à Paris et Nantes, alternant chez WAWWW et étudiant à Gobelins. Sites 3D et interactifs avec Three.js, WebGPU, Vue.js et Nuxt.",
   locations: ["Paris", "Nantes"],
   email: "simondaguetkargl@gmail.com",
   phone: "+33768442459",
@@ -63,14 +66,16 @@ export const profile = {
     {
       school: "Gobelins Paris",
       url: "https://www.gobelins.fr/",
-      program: "Expert en création numérique interactive",
+      program: "Expert en création numérique interactive, parcours Lead Développeur",
       period: "2026-2028",
+      current: true,
     },
     {
       school: "IUT Bordeaux Montaigne (MMI Bordeaux)",
       url: "https://www.mmibordeaux.com/",
       program: "BUT Métiers du Multimédia et de l'Internet",
       period: "2023-2026",
+      current: false,
     },
   ],
 } as const;

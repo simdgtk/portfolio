@@ -1,41 +1,52 @@
 <script setup lang="ts">
-import { gsap } from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
 import type { Project } from "~/data/projects";
 
 const props = defineProps<Project & { index: number }>();
 
 const cardRef = useTemplateRef("card");
 
-let ctx: gsap.Context | undefined;
-let mountedTimeout: ReturnType<typeof setTimeout> | undefined;
+// La carte arrive penchée et se redresse : du moment où elle entre par le bas de l'écran
+// jusqu'à ce que son centre soit à 20 % du haut.
+const [tilted, straight] = props.index % 2 ? [20, 3] : [-13, -2];
+let start = 0;
+let end = 1;
+
+const easeInOut = (t: number) => (t < 0.5 ? 2 * t ** 2 : 1 - 2 * (1 - t) ** 2);
+
+const turn = () => {
+  if (!cardRef.value) return;
+  const progress = Math.min(1, Math.max(0, (window.scrollY - start) / (end - start)));
+  cardRef.value.style.transform = `rotate(${tilted + (straight - tilted) * easeInOut(progress)}deg)`;
+};
+
+const measure = () => {
+  if (!cardRef.value) return;
+  cardRef.value.style.transform = `rotate(${tilted}deg)`;
+  const { top, height } = cardRef.value.getBoundingClientRect();
+  // Contrairement à innerHeight, ne change pas quand la barre d'adresse d'un téléphone se replie.
+  const screenHeight = document.documentElement.clientHeight;
+  start = window.scrollY + top - screenHeight;
+  end = window.scrollY + top + height / 2 - screenHeight * 0.2;
+  turn();
+};
+
+useLenis(turn);
 
 onMounted(() => {
-  mountedTimeout = setTimeout(() => {
-    ctx = gsap.context(() => {
-      gsap.fromTo(
-        cardRef.value,
-        { rotate: props.index % 2 ? 20 : -13 },
-        {
-          rotate: props.index % 2 ? 3 : -2,
-          ease: "power1.inOut",
-          scrollTrigger: {
-            trigger: cardRef.value,
-            start: "top 100%",
-            end: "center 20%",
-            scrub: true,
-          },
-        },
-      );
-    });
-    ScrollTrigger.refresh();
-  }, 1000);
+  measure();
+  // Les polices changent la hauteur des cartes, donc la place des suivantes.
+  document.fonts.ready.then(measure);
+  window.addEventListener("resize", measure);
 });
 
-onBeforeUnmount(() => {
-  clearTimeout(mountedTimeout);
-  ctx?.revert();
-});
+onBeforeUnmount(() => window.removeEventListener("resize", measure));
+
+// L'image est montrée en 300 × 225. Le navigateur prend le premier format qu'il sait lire.
+const img = useImage();
+const cropped = (format: string, quality: number, density: number) =>
+  img(props.image, { format, quality, fit: "cover", width: 300 * density, height: 225 * density });
+const srcset = (format: string, quality: number) =>
+  `${cropped(format, quality, 1)} 1x, ${cropped(format, quality, 2)} 2x`;
 </script>
 
 <template>
@@ -47,19 +58,27 @@ onBeforeUnmount(() => {
     class="project-card"
   >
     <div class="project-card__background" aria-hidden="true">
-      <div class="project-card__background__image" />
+      <picture>
+        <source type="image/avif" srcset="/images/holographic_texture.avif">
+        <source type="image/webp" srcset="/images/holographic_texture.webp">
+        <img class="project-card__background__image" src="/images/holographic_texture.jpg" alt="" loading="lazy">
+      </picture>
     </div>
     <div class="project-card__else">
       <div class="project-card__image-container">
-        <NuxtImg
-          class="project-card__image"
-          :src="image"
-          :alt="imageAlt"
-          loading="lazy"
-          sizes="100vw md:300px"
-          quality="80"
-          format="webp"
-        />
+        <picture>
+          <source type="image/avif" :srcset="srcset('avif', 50)">
+          <source type="image/webp" :srcset="srcset('webp', 75)">
+          <img
+            class="project-card__image"
+            :src="cropped('jpeg', 75, 1)"
+            :srcset="srcset('jpeg', 75)"
+            :alt="imageAlt"
+            loading="lazy"
+            width="300"
+            height="225"
+          >
+        </picture>
       </div>
       <div class="project-card__separator" />
       <div class="project-card__text">
@@ -69,15 +88,15 @@ onBeforeUnmount(() => {
         <p class="project-card__text__description">
           {{ description }}
         </p>
-        <div class="project-card__text__tags">
-          <span
+        <ul class="project-card__text__tags">
+          <li
             v-for="tag in tags"
             :key="tag"
             class="project-card__text__tags__tag"
           >
-            {{ tag }}
-          </span>
-        </div>
+            {{ `${tag} ` }}
+          </li>
+        </ul>
       </div>
     </div>
   </a>
@@ -112,7 +131,7 @@ onBeforeUnmount(() => {
     left: 0;
     width: 100%;
     height: 100%;
-    background: repeat url("/images/grain.webp");
+    background: repeat url("/images/grain.png");
     z-index: 20;
     opacity: 0.38;
     image-rendering: pixelated;
@@ -139,8 +158,7 @@ onBeforeUnmount(() => {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    background: repeat url("/images/holographic_texture.webp");
-    background-size: cover;
+    object-position: 0 0;
     opacity: 0.2;
   }
 
@@ -164,6 +182,10 @@ onBeforeUnmount(() => {
 
     @media screen and (max-width: 930px) {
       width: 100vw;
+    }
+
+    picture {
+      display: contents;
     }
 
     .project-card__image {

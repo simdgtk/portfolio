@@ -1,11 +1,6 @@
 <script setup lang="ts">
 import { projects } from "~/data/projects";
 
-useSeoMeta({
-  description:
-    "Portfolio de Simon Daguet-Kargl, je suis un développeur front-end et web créatif basé sur Paris et Nantes. Découvrez mon portfolio de développeur frontend.",
-});
-
 const modelsLoaded = useModelsLoaded();
 modelsLoaded.value = false;
 

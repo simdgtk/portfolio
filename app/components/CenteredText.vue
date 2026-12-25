@@ -3,8 +3,7 @@
     <div class="centered-text__title-container">
       <div class="centered-text__title-container__title">
         <h1 translate="no">
-          <span>Simon</span> <span>Daguet-Kargl</span>
-        </h1>
+          <span>Simon</span> <span>Daguet-Kargl</span> </h1>
       </div>
       <span
         class="centered-text__title-container__info centered-text__title-container__info--alternance"
@@ -34,14 +33,13 @@
           title="Studio WAWWW (nouvelle fenêtre)"
           translate="no"
           >WAWWW</a
-        >
-      </span>
+        >{{ " " }}</span>
       <span
         class="centered-text__title-container__info centered-text__title-container__info--stack"
         translate="no"
         >Blender, <br >
         Three.js, Sass,<br >
-        Vue.js, Nuxt, React</span
+        Vue.js, Nuxt, React </span
       >
       <span
         class="centered-text__title-container__info centered-text__title-container__info--main"
