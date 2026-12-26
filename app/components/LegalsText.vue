@@ -1,5 +1,5 @@
 <template>
-  <section class="legal">
+  <section class="legal" data-lenis-prevent>
     <div class="legal__container">
       <h1 class="legal__title">Mentions légales</h1>
 
@@ -43,6 +43,8 @@ href="mailto:simondaguetkargl@gmail.com" class="legal__link"
     max-width: 750px;
     margin: auto;
     padding: 6rem 2rem;
+    // Le négatif des liens ne se mélange qu'au texte, pas à la grille derrière.
+    isolation: isolate;
   }
 
   &__title {

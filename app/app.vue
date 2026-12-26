@@ -75,6 +75,14 @@ const structuredData = {
   ],
 };
 
+// Le romain et l'italique sont deux fichiers : sans attendre les deux, une partie du texte s'affiche seule un instant.
+// Placé en fin de page, une fois les polices déclarées par la feuille de style. Au bout de trois
+// secondes, le navigateur renonce aux polices en retard : le texte s'affiche alors avec Times.
+const showTextTogether = `Promise.race([
+  Promise.all(["1em", "italic 1em"].map((font) => document.fonts.load(font + " 'EB Garamond'"))).catch(() => {}),
+  new Promise((resolve) => setTimeout(resolve, 3000)),
+]).then(() => document.documentElement.removeAttribute("data-fonts"))`;
+
 useHead({
   link: [
     { rel: "alternate", type: "text/plain", href: "/llms.txt" },
@@ -86,8 +94,20 @@ useHead({
       href,
     })),
   ],
-  script: [{ type: "application/ld+json", innerHTML: JSON.stringify(structuredData) }],
+  script: [
+    { type: "application/ld+json", innerHTML: JSON.stringify(structuredData) },
+  ],
 });
+
+// Seulement dans la page envoyée par le serveur : rejoués ensuite, ces scripts cacheraient le texte une seconde fois.
+if (import.meta.server) {
+  useHead({
+    script: [
+      { innerHTML: `document.documentElement.dataset.fonts = "loading"`, tagPriority: "critical" },
+      { innerHTML: showTextTogether, tagPosition: "bodyClose" },
+    ],
+  });
+}
 
 const modelsLoaded = useModelsLoaded();
 useHead({
@@ -103,8 +123,19 @@ watch(modelsLoaded, (loaded) => {
   if (loaded) delayUnderlines();
 });
 
+// Zoomer à deux doigts, puis se déplacer dans la page zoomée, reste l'affaire du navigateur.
+// Sans zoom, Firefox peut annoncer une échelle de 1,0000001 : d'où la marge.
+const leaveZoomToBrowser = ({ event }: { event: WheelEvent | TouchEvent }) =>
+  !("touches" in event && (event.touches.length > 1 || (window.visualViewport?.scale ?? 1) > 1.01));
+
 const reducedMotion = ref(false);
-const lenisOptions = computed(() => ({ infinite: true, smoothWheel: !reducedMotion.value }));
+const lenisOptions = computed(() => ({
+  infinite: true,
+  smoothWheel: !reducedMotion.value,
+  // Au doigt, la boucle ne marche que si Lenis conduit le défilement.
+  syncTouch: !reducedMotion.value,
+  virtualScroll: leaveZoomToBrowser,
+}));
 
 onMounted(() => {
   reducedMotion.value = window.matchMedia("(prefers-reduced-motion: reduce)").matches;

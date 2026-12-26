@@ -7,7 +7,12 @@ const props = defineProps<{
 }>();
 
 const CELL_SIZE = GRID_CELL;
-const LINE_OPACITY = 0.075;
+// Des lignes à peine posées sur un écran aux noirs profonds. Ailleurs, le noir tire vers le gris et reflète
+// la pièce : il faut environ deux fois plus d'opacité pour le même effet.
+const LINE_OPACITY = 0.16;
+const LINE_OPACITY_DEEP_BLACK = 0.075;
+const DEEP_BLACK =
+  "(color-gamut: p3) and (-webkit-min-device-pixel-ratio: 1.5), (color-gamut: p3) and (dynamic-range: high)";
 const HALO_OPACITY = 0.25;
 const HALO_RADIUS = 260;
 const HALO_DELAY = 175;
@@ -19,6 +24,11 @@ const BRUSH_CENTER = 0.93;
 const CELL_DURATION = 675;
 const CELL_FADE_IN = 120;
 const CELL_FADE_OUT = 1250;
+
+// Au doigt, il n'y a pas de souris : ce sont les projets qui laissent la traînée, plus vive en son milieu.
+const CARD_CENTER = 0.93;
+const CARD_EDGE = 0.25;
+const CARD_VARIATION = 0.55;
 
 // La trame : chaque case est remplie de pixels, jusqu'à un sur deux.
 const DOT_SIZE = 2;
@@ -68,12 +78,15 @@ const PALETTE = Uint32Array.from({ length: COLOR_STEPS }, (_, index) => {
 });
 
 const canvasRef = useTemplateRef("canvas");
+const dotsRef = useTemplateRef("dotsCanvas");
 
 let ctx: CanvasRenderingContext2D | null = null;
-// Les pixels sont dessinés case par case dans une petite image, agrandie d'un coup sur la grille.
+// Les pixels ont leur propre petit canvas, agrandi par le navigateur. Ils sont écrits dans une image,
+// envoyée d'un coup : des envois case par case mettaient Firefox à genoux sur téléphone.
 let dots: CanvasRenderingContext2D | null = null;
-let tile: ImageData;
-let tilePixels: Uint32Array;
+let dotsImage: ImageData;
+let dotsPixels: Uint32Array;
+let stride = 0;
 let columns = 0;
 let rows = 0;
 let gridPath: Path2D;
@@ -83,18 +96,24 @@ let offsetX = 0;
 let offsetY = 0;
 let revealStart: number | null = null;
 let still = false;
+let lineOpacity = LINE_OPACITY;
+let deepBlack: MediaQueryList;
 let blockGrid: BlockGrid | null = null;
-let introImage: ImageData | null = null;
 let writtenCells: WrittenCell[] = [];
 let writeStart = 0;
 let refresh = 0;
 let frame = 0;
 let lastFrame = 0;
+let areLinesPlain = false;
 
 const mouse = { x: 0, y: 0, opacity: 0 };
 const halo = { x: 0, y: 0, opacity: 0 };
 
 const brush = { x: 0, y: 0, active: false };
+
+let isTouch = false;
+// La hauteur de chaque projet au dernier dessin.
+const cardHeights = new Map<number, number>();
 
 const around = (value: number, spread: number) => value * (1 + spread * (Math.random() * 2 - 1));
 const white = (opacity: number) => `rgb(255 255 255 / ${opacity})`;
@@ -164,6 +183,39 @@ const moveBrush = (now: number, elapsed: number) => {
   }
 };
 
+// Toujours la même valeur pour une case, entre 0 et 1.
+const noiseAt = (i: number, j: number) => {
+  const value = Math.sin(i * 12.9898 + j * 78.233) * 43758.5453;
+  return value - Math.floor(value);
+};
+
+// Allume les cases que chaque projet vient de quitter, et celles qu'il s'apprête à découvrir.
+const dragCards = (now: number) => {
+  for (const [index, { x, y, width: cardWidth, height: cardHeight, angle }] of cards) {
+    const move = y - (cardHeights.get(index) ?? y);
+    cardHeights.set(index, y);
+    // Un saut de plus d'un écran : la page vient de reboucler.
+    if (Math.abs(move) < 0.5 || Math.abs(move) > height) continue;
+    const tilt = (angle * Math.PI) / 180;
+    const behind = -Math.sign(move);
+    const half = (cardWidth / 2) * Math.cos(tilt);
+    const edge = y + (behind * cardHeight) / 2 / Math.cos(tilt);
+    if (edge < -height || edge > height * 2) continue;
+
+    for (let i = Math.floor((x - half - offsetX) / CELL_SIZE); i <= (x + half - offsetX) / CELL_SIZE; i++) {
+      const across = offsetX + (i + 0.5) * CELL_SIZE - x;
+      const side = across / half;
+      if (Math.abs(side) > 1) continue;
+      const strength = CARD_EDGE + (CARD_CENTER - CARD_EDGE) * smooth(1 - Math.abs(side));
+      const from = edge + across * Math.tan(tilt) - behind * CELL_SIZE;
+      const to = from + behind * CELL_SIZE - move;
+      const first = Math.floor((Math.min(from, to) - offsetY) / CELL_SIZE);
+      const last = Math.floor((Math.max(from, to) - offsetY) / CELL_SIZE);
+      for (let j = first; j <= last; j++) highlight(i, j, strength * (1 - CARD_VARIATION * noiseAt(i, j)), now);
+    }
+  }
+};
+
 // Le dégradé est parcouru dans un sens puis dans l'autre, en ondulant et en dérivant lentement.
 const colorAt = (x: number, y: number, now: number) => {
   const a = x / COLOR_SPREAD;
@@ -178,35 +230,33 @@ const smooth = (t: number) => {
   return x * x * (3 - 2 * x);
 };
 
-// Écrit une case dans une image, à partir de `start`. Le dégradé est très étalé : une couleur suffit
+const cornerOf = (i: number, j: number) => [offsetX + i * CELL_SIZE, offsetY + j * CELL_SIZE] as const;
+
+// Écrit une case, ou un quart de case, dans l'image. Le dégradé est très étalé : une couleur suffit
 // pour un carré de `colorStep` pixels de côté.
 const writeCell = (
-  pixels: Uint32Array,
-  start: number,
-  stride: number,
-  [left, top]: readonly [number, number],
+  i: number,
+  j: number,
   density: number,
   colorStep: number,
   now: number,
+  fromX = 0,
+  fromY = 0,
+  size = DOTS,
 ) => {
-  for (let y = 0; y < DOTS; y += colorStep) {
-    for (let x = 0; x < DOTS; x += colorStep) {
+  const [left, top] = cornerOf(i, j);
+  const start = ((j + 1) * stride + i + 1) * DOTS;
+  for (let y = fromY; y < fromY + size; y += colorStep) {
+    for (let x = fromX; x < fromX + size; x += colorStep) {
       const color = colorAt(left + x * DOT_SIZE, top + y * DOT_SIZE, now);
       for (let dotY = y; dotY < y + colorStep; dotY++) {
         for (let dotX = x; dotX < x + colorStep; dotX++) {
-          if (density >= THRESHOLDS[(dotY & 7) * 8 + (dotX & 7)]!) pixels[start + dotY * stride + dotX] = color;
+          const isLit = density >= THRESHOLDS[(dotY & 7) * 8 + (dotX & 7)]!;
+          dotsPixels[start + dotY * stride + dotX] = isLit ? color : 0;
         }
       }
     }
   }
-};
-
-const cornerOf = (i: number, j: number) => [offsetX + i * CELL_SIZE, offsetY + j * CELL_SIZE] as const;
-
-const drawCell = (i: number, j: number, light: number, now: number, x = 0, y = 0, size = DOTS) => {
-  tilePixels.fill(0);
-  writeCell(tilePixels, 0, DOTS, cornerOf(i, j), light * DOT_DENSITY, 2, now);
-  dots!.putImageData(tile, (i + 1) * DOTS, (j + 1) * DOTS, x, y, size, size);
 };
 
 // La traînée passe devant le nombre écrit quand elle est plus lumineuse que lui.
@@ -214,37 +264,30 @@ const drawWritten = (now: number) => {
   for (const { i, j, x, y, size, strength, delay } of writtenCells) {
     const light = strength * (still ? 1 : smooth((now - writeStart - delay) / CELL_FADE_IN));
     const over = trail.get(`${i},${j}`);
-    if (light > (over ? over.level * over.strength : 0)) drawCell(i, j, light, still ? 0 : now, x, y, size);
+    if (light <= (over ? over.level * over.strength : 0)) continue;
+    writeCell(i, j, light * DOT_DENSITY, 2, still ? 0 : now, x, y, size);
   }
 };
 
-const drawDots = () => {
-  ctx!.imageSmoothingEnabled = false;
-  ctx!.drawImage(dots!.canvas, offsetX - CELL_SIZE, offsetY - CELL_SIZE, columns * CELL_SIZE, rows * CELL_SIZE);
-};
-
 const drawCells = (now: number, elapsed: number) => {
-  if (!ctx || !dots || !(trail.size || writtenCells.length)) return;
+  if (!dots || !(trail.size || writtenCells.length)) return;
   for (const [key, cell] of trail) {
     const change = now - cell.litAt < cell.duration ? elapsed / CELL_FADE_IN : -elapsed / cell.fadeOut;
     cell.level = Math.min(1, cell.level + change);
     if (cell.level <= 0) {
       trail.delete(key);
-      dots.clearRect((cell.i + 1) * DOTS, (cell.j + 1) * DOTS, DOTS, DOTS);
-      continue;
+      cell.level = 0;
     }
-    drawCell(cell.i, cell.j, cell.level * cell.strength, now);
+    // Au doigt, la traînée est bien plus large : ses couleurs sont calculées un peu moins finement.
+    writeCell(cell.i, cell.j, cell.level * cell.strength * DOT_DENSITY, isTouch ? 4 : 2, now);
   }
   drawWritten(now);
-  drawDots();
+  dots.putImageData(dotsImage, 0, 0);
 };
 
-const drawBlockLights = ({ blocks, columns, rows }: BlockGrid, elapsed: number, now: number) => {
+const drawBlockLights = ({ blocks }: BlockGrid, elapsed: number, now: number) => {
   if (!dots) return;
-  const stride = columns * DOTS;
-  introImage ??= dots.createImageData(stride, rows * DOTS);
-  const pixels = new Uint32Array(introImage.data.buffer);
-  pixels.fill(0);
+  dotsPixels.fill(0);
   for (const { column, row, size, delay, strength } of blocks) {
     const age = elapsed - delay;
     const light = smooth(age / BLOCK_FADE_IN) * (1 - smooth((age - BLOCK_FADE_IN - BLOCK_HOLD) / BLOCK_FADE_OUT));
@@ -252,19 +295,18 @@ const drawBlockLights = ({ blocks, columns, rows }: BlockGrid, elapsed: number, 
     if (density < THRESHOLDS[0]!) continue;
     for (let j = row; j < row + size; j++) {
       for (let i = column; i < column + size; i++) {
-        writeCell(pixels, (j * stride + i) * DOTS, stride, cornerOf(i - 1, j - 1), density, 4, now);
+        writeCell(i - 1, j - 1, density, 4, now);
       }
     }
   }
-  dots.putImageData(introImage, 0, 0);
-  drawDots();
+  dots.putImageData(dotsImage, 0, 0);
 };
 
 const strokeBlocks = ({ blocks }: BlockGrid, elapsed: number) => {
   // Les traits de même opacité sont dessinés ensemble.
   const paths = new Map<number, Path2D>();
   const pathFor = (shown: number, age: number) => {
-    const opacity = shown * (LINE_OPACITY + BLOCK_GLINT * (1 - smooth((age - 300) / 500)));
+    const opacity = shown * (lineOpacity + BLOCK_GLINT * (1 - smooth((age - 300) / 500)));
     const step = Math.round(opacity * 400);
     if (!paths.has(step)) paths.set(step, new Path2D());
     return paths.get(step)!;
@@ -291,33 +333,49 @@ const strokeBlocks = ({ blocks }: BlockGrid, elapsed: number) => {
   }
 };
 
-// Rend `true` tant que la grille n'est pas entièrement en place.
+// Vrai tant que la grille n'est pas entièrement en place.
+const isIntroRunning = (now: number) =>
+  props.animated && !still && (revealStart === null || now - revealStart < INTRO_DURATION);
+
 const drawIntro = (now: number) => {
-  if (!props.animated || still) return false;
-  if (revealStart === null) return true;
+  if (revealStart === null) return;
   const elapsed = Math.max(0, now - revealStart);
-  if (elapsed >= INTRO_DURATION) {
-    if (introImage) dots?.clearRect(0, 0, columns * DOTS, rows * DOTS);
-    introImage = null;
-    return false;
-  }
   blockGrid ??= createBlocks(width, height);
   drawBlockLights(blockGrid, elapsed, now);
   strokeBlocks(blockGrid, elapsed);
-  return true;
+};
+
+const endIntro = () => {
+  if (!blockGrid) return;
+  blockGrid = null;
+  dotsPixels.fill(0);
+  dots?.putImageData(dotsImage, 0, 0);
+};
+
+// Sans halo, les lignes ne changent pas : elles ne sont dessinées qu'une fois.
+const drawLines = () => {
+  const hasHalo = halo.opacity > 0.002;
+  if (areLinesPlain && !hasHalo) return;
+  ctx!.clearRect(0, 0, width, height);
+  ctx!.strokeStyle = white(lineOpacity);
+  ctx!.stroke(gridPath);
+  if (hasHalo) strokeHalo();
+  areLinesPlain = !hasHalo;
 };
 
 const draw = (now: number) => {
   frame = 0;
   if (!ctx) return;
 
-  ctx.clearRect(0, 0, width, height);
-  if (drawIntro(now)) {
+  if (isIntroRunning(now)) {
+    ctx.clearRect(0, 0, width, height);
+    drawIntro(now);
     // La souris n'agit qu'une fois la grille en place.
     lastFrame = now;
     if (revealStart !== null) requestDraw();
     return;
   }
+  endIntro();
 
   const elapsed = Math.min(now - lastFrame, 50);
   const step = 1 - Math.exp(-elapsed / HALO_DELAY);
@@ -327,10 +385,9 @@ const draw = (now: number) => {
   halo.opacity += (mouse.opacity - halo.opacity) * step;
 
   moveBrush(now, elapsed);
+  if (isTouch) dragCards(now);
   drawCells(now, elapsed);
-  ctx.strokeStyle = white(LINE_OPACITY);
-  ctx.stroke(gridPath);
-  if (halo.opacity > 0.002) strokeHalo();
+  drawLines();
 
   const moving =
     Math.abs(mouse.opacity - halo.opacity) > 0.002 || Math.hypot(mouse.x - halo.x, mouse.y - halo.y) > 0.2;
@@ -347,6 +404,10 @@ const requestDraw = () => {
   if (!frame) frame = requestAnimationFrame(draw);
 };
 
+useLenis(() => {
+  if (isTouch) requestDraw();
+});
+
 const createGrid = () => {
   const canvas = canvasRef.value;
   if (!canvas) return;
@@ -354,6 +415,7 @@ const createGrid = () => {
   height = window.innerHeight;
   offsetX = gridOffset(width);
   offsetY = gridOffset(height);
+  lineOpacity = deepBlack.matches ? LINE_OPACITY_DEEP_BLACK : LINE_OPACITY;
   const ratio = Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO);
 
   canvas.width = Math.round(width * ratio);
@@ -364,16 +426,25 @@ const createGrid = () => {
   // Une case de plus de chaque côté, pour celles que le bord de l'écran coupe.
   columns = Math.ceil(width / CELL_SIZE) + 2;
   rows = Math.ceil(height / CELL_SIZE) + 2;
-  dots = document.createElement("canvas").getContext("2d");
+  stride = columns * DOTS;
+  dots = dotsRef.value?.getContext("2d") ?? null;
   if (dots) {
-    dots.canvas.width = columns * DOTS;
+    dots.canvas.width = stride;
     dots.canvas.height = rows * DOTS;
-    tile = dots.createImageData(DOTS, DOTS);
-    tilePixels = new Uint32Array(tile.data.buffer);
+    dots.canvas.style.cssText = `
+      display: block;
+      left: ${offsetX - CELL_SIZE}px;
+      top: ${offsetY - CELL_SIZE}px;
+      width: ${columns * CELL_SIZE}px;
+      height: ${rows * CELL_SIZE}px;
+    `;
+    dotsImage = dots.createImageData(stride, rows * DOTS);
+    dotsPixels = new Uint32Array(dotsImage.data.buffer);
   }
   trail.clear();
-  introImage = null;
+  cardHeights.clear();
   blockGrid = null;
+  areLinesPlain = false;
   writtenCells = props.written ? writeNumber(props.written, width, height, brushStrength) : [];
 
   gridPath = new Path2D();
@@ -415,10 +486,14 @@ onMounted(() => {
   still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (props.revealed) revealStart = performance.now();
   writeStart = performance.now() + WRITE_DELAY;
+  deepBlack = window.matchMedia(DEEP_BLACK);
   createGrid();
   window.addEventListener("resize", createGrid);
+  // La fenêtre peut passer d'un écran à l'autre.
+  deepBlack.addEventListener("change", createGrid);
 
-  if (window.matchMedia("(hover: hover)").matches) {
+  isTouch = !window.matchMedia("(hover: hover)").matches;
+  if (!isTouch) {
     window.addEventListener("mousemove", onMouseMove, { passive: true });
     document.documentElement.addEventListener("mouseleave", onMouseLeave);
   }
@@ -426,6 +501,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener("resize", createGrid);
+  deepBlack.removeEventListener("change", createGrid);
   window.removeEventListener("mousemove", onMouseMove);
   document.documentElement.removeEventListener("mouseleave", onMouseLeave);
   cancelAnimationFrame(frame);
@@ -435,6 +511,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="background-grid" aria-hidden="true">
+    <canvas ref="dotsCanvas" class="dots" />
     <canvas ref="canvas" class="grid" />
   </div>
 </template>
@@ -449,5 +526,13 @@ onBeforeUnmount(() => {
   display: block;
   width: 100vw;
   height: 100dvh;
+}
+
+// Affiché une fois à sa taille : sinon, son agrandissement compte comme un saut de mise en page.
+.dots {
+  display: none;
+  z-index: -11;
+  position: absolute;
+  image-rendering: pixelated;
 }
 </style>

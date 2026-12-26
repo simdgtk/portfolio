@@ -42,6 +42,10 @@
   font-optical-sizing: auto;
 }
 
+[data-fonts="loading"] #__nuxt {
+  visibility: hidden;
+}
+
 h1 {
   font-family: $font;
   font-size: 2.5rem;
@@ -50,47 +54,65 @@ h1 {
   line-height: 1.2;
 }
 
-a,
-.links-list__mail {
-  position: relative;
+a {
   text-decoration: none;
   color: inherit;
+}
+
+// Le soulignement : au survol, il monte et recouvre le mot, qui passe en négatif.
+a:not(.project-card),
+.links-list__mail,
+.underlined {
+  position: relative;
+  // Le trait ne suit pas un mot coupé en deux.
+  white-space: nowrap;
 
   &::after {
     content: "";
     position: absolute;
     left: 0;
-    bottom: 0.05em;
-    width: 100%;
+    right: 0;
+    bottom: 0;
     height: 1px;
-    background: currentColor;
-    transform-origin: left;
-    transform: scaleX(1);
-    opacity: 0;
-    transition: opacity 0.5s var(--intro-delay, 0s) ease;
-  }
-
-  &:hover::after {
-    animation: underline 0.22s forwards;
-    animation-timing-function: cubic-bezier(0.11, 0, 0.5, 0);
+    background: $white;
+    mix-blend-mode: difference;
+    pointer-events: none;
+    transition:
+      opacity 0.5s var(--intro-delay, 0s) ease,
+      height 0.3s cubic-bezier(0.3, 0.7, 0.15, 1),
+      left 0.2s ease,
+      right 0.2s ease;
   }
 }
 
-body.models-loaded {
+@mixin negative {
+  &::after {
+    height: 100%;
+    left: -4px;
+    right: -4px;
+  }
+}
+
+a:not(.project-card),
+.links-list__mail,
+.underlined {
+  &:focus-visible,
+  &:active {
+    @include negative;
+  }
+
+  // Au doigt, le survol resterait allumé après l'appui.
+  @media (hover: hover) {
+    &:hover {
+      @include negative;
+    }
+  }
+}
+
+// Sur l'accueil, chaque lien se souligne quand l'intro arrive à lui.
+body:not(.models-loaded) {
   a::after,
   .links-list__mail::after {
-    opacity: 1;
-  }
-}
-
-@keyframes underline {
-  0% {
-    transform: scaleX(0);
-    transform-origin: left;
-  }
-
-  100% {
-    transform: scaleX(1);
-    transform-origin: left;
+    opacity: 0;
   }
 }

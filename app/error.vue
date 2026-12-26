@@ -19,7 +19,7 @@ useSeoMeta({
     <HeaderText />
     <div class="error-page__content">
       <h1>{{ title }}</h1>
-      <button type="button" class="error-page__back" @click="clearError({ redirect: '/' })">
+      <button type="button" class="error-page__back underlined" @click="clearError({ redirect: '/' })">
         Retour à l'accueil
       </button>
     </div>
@@ -65,9 +65,6 @@ useSeoMeta({
     z-index: 10;
     cursor: pointer;
     font-size: toRem(16);
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 3px;
   }
 }
 </style>

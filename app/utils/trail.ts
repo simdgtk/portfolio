@@ -1,4 +1,4 @@
-// Les cases de la grille allumées par la souris. Le fond les dessine, et le verre s'y change en texte.
+// Les cases de la grille allumées par la souris ou, au doigt, par les projets. Le fond les dessine, et le verre s'y change en texte.
 export interface TrailCell {
   i: number;
   j: number;
@@ -11,3 +11,16 @@ export interface TrailCell {
 }
 
 export const trail = new Map<string, TrailCell>();
+
+// La place des projets à l'écran, tenue à jour pendant le défilement.
+export interface CardPlace {
+  // Son centre.
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  // En degrés.
+  angle: number;
+}
+
+export const cards = new Map<number, CardPlace>();

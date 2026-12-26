@@ -39,7 +39,7 @@ export default defineNuxtConfig({
   },
 
   nitro: {
-    prerender: { routes: ["/", "/llms.txt", "/sitemap.xml"] },
+    prerender: { routes: ["/", "/mentions-legales", "/llms.txt", "/sitemap.xml"] },
   },
 
   app: {

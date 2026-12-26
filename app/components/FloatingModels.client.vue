@@ -47,6 +47,8 @@ const MODELS: FloatingModel[] = [
 
 const MAX_PIXEL_RATIO = 2;
 const PX_PER_UNIT = 300;
+// Au repos, le verre tourne si lentement qu'une image sur deux suffit.
+const REST_INTERVAL = 30;
 
 const lerp = (start: number, end: number, t: number) => start + (end - start) * t;
 
@@ -73,6 +75,7 @@ onMounted(async () => {
 
   const parallaxTarget = { x: 0, y: 0 };
   const parallaxCurrent = { x: 0, y: 0 };
+  let lastRender = 0;
   let pointer: { x: number; y: number } | null = null;
   const canHover = window.matchMedia("(hover: hover)").matches;
 
@@ -83,6 +86,7 @@ onMounted(async () => {
     width = window.innerWidth;
     height = window.innerHeight;
     fitCanvas();
+    lastRender = 0;
 
     MODELS.forEach(({ layout }, i) => Object.assign(objects[i]!, layout(width, height)));
     parallaxTarget.x = parallaxTarget.y = 0;
@@ -113,6 +117,11 @@ onMounted(async () => {
     const deltaX = parallaxCurrent.x - oldX;
     const deltaY = parallaxCurrent.y - oldY;
 
+    const elapsed = still ? INTRO_DURATION : time - (revealStart ?? time);
+    const isMoving = Math.abs(deltaX) + Math.abs(deltaY) > 0.0001 || trail.size > 0 || elapsed < INTRO_DURATION;
+    if (!isMoving && time - lastRender < REST_INTERVAL) return;
+    lastRender = time;
+
     const t = time * 0.001 * 0.25;
     MODELS.forEach((config, i) => {
       const object = objects[i]!;
@@ -127,7 +136,7 @@ onMounted(async () => {
       ];
     });
 
-    renderer?.render(pointer, time, still ? INTRO_DURATION : time - (revealStart ?? time));
+    renderer?.render(pointer, time, elapsed);
   };
 
   const stop = () => {

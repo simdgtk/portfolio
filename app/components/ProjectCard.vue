@@ -10,19 +10,30 @@ const cardRef = useTemplateRef("card");
 const [tilted, straight] = props.index % 2 ? [20, 3] : [-13, -2];
 let start = 0;
 let end = 1;
+let center = { x: 0, y: 0 };
+let size = { width: 0, height: 0 };
 
 const easeInOut = (t: number) => (t < 0.5 ? 2 * t ** 2 : 1 - 2 * (1 - t) ** 2);
 
-const turn = () => {
+let shown: number | undefined;
+
+// `scroll` vient de Lenis : le relire dans la page, entre deux cartes, la ferait recalculer à chaque fois.
+const turn = (scroll = window.scrollY) => {
   if (!cardRef.value) return;
-  const progress = Math.min(1, Math.max(0, (window.scrollY - start) / (end - start)));
-  cardRef.value.style.transform = `rotate(${tilted + (straight - tilted) * easeInOut(progress)}deg)`;
+  const progress = Math.min(1, Math.max(0, (scroll - start) / (end - start)));
+  const angle = tilted + (straight - tilted) * easeInOut(progress);
+  if (angle !== shown) cardRef.value.style.transform = `rotate(${angle}deg)`;
+  shown = angle;
+  cards.set(props.index, { x: center.x, y: center.y - scroll, ...size, angle });
 };
 
 const measure = () => {
   if (!cardRef.value) return;
   cardRef.value.style.transform = `rotate(${tilted}deg)`;
-  const { top, height } = cardRef.value.getBoundingClientRect();
+  shown = tilted;
+  const { left, top, width, height } = cardRef.value.getBoundingClientRect();
+  center = { x: left + width / 2, y: window.scrollY + top + height / 2 };
+  size = { width: cardRef.value.offsetWidth, height: cardRef.value.offsetHeight };
   // Contrairement à innerHeight, ne change pas quand la barre d'adresse d'un téléphone se replie.
   const screenHeight = document.documentElement.clientHeight;
   start = window.scrollY + top - screenHeight;
@@ -30,7 +41,7 @@ const measure = () => {
   turn();
 };
 
-useLenis(turn);
+useLenis(({ scroll }) => turn(scroll));
 
 onMounted(() => {
   measure();
@@ -39,7 +50,10 @@ onMounted(() => {
   window.addEventListener("resize", measure);
 });
 
-onBeforeUnmount(() => window.removeEventListener("resize", measure));
+onBeforeUnmount(() => {
+  window.removeEventListener("resize", measure);
+  cards.delete(props.index);
+});
 
 // L'image est montrée en 300 × 225. Le navigateur prend le premier format qu'il sait lire.
 const img = useImage();
@@ -83,7 +97,9 @@ const srcset = (format: string, quality: number) =>
       <div class="project-card__separator" />
       <div class="project-card__text">
         <h2 class="project-card__text__title">
-          {{ title }}<span class="sr-only"> (nouvelle fenêtre)</span>
+          <span class="project-card__text__title__label">{{ title }}</span>
+          <span class="project-card__text__title__negative" :data-title="title" aria-hidden="true" />
+          <span class="sr-only"> (nouvelle fenêtre)</span>
         </h2>
         <p class="project-card__text__description">
           {{ description }}
@@ -105,6 +121,13 @@ const srcset = (format: string, quality: number) =>
 @use "~/assets/styles/utils" as *;
 @use "~/assets/styles/variables" as *;
 
+@mixin negative {
+  .project-card__text__title__label,
+  .project-card__text__title__negative::after {
+    background-size: 100% 100%;
+  }
+}
+
 .project-card {
   text-decoration: none;
   width: fit-content;
@@ -120,8 +143,16 @@ const srcset = (format: string, quality: number) =>
   will-change: transform;
   transform: translateZ(0);
 
-  &::after {
-    display: none;
+  &:focus-visible,
+  &:active {
+    @include negative;
+  }
+
+  // Au doigt, le survol resterait allumé après l'appui.
+  @media (hover: hover) {
+    &:hover {
+      @include negative;
+    }
   }
 
   &::before {
@@ -206,10 +237,34 @@ const srcset = (format: string, quality: number) =>
     &__title {
       font-weight: 500;
       font-size: toRem(20);
-      text-decoration: underline;
-      text-decoration-thickness: 1px;
-      text-underline-offset: 0.2rem;
       line-height: 130%;
+      position: relative;
+      margin: 0 -4px;
+      isolation: isolate;
+
+      // Le même soulignement que les autres liens. Un titre peut tenir sur deux lignes, et chacune a le sien :
+      // il est porté par le même texte, invisible, posé au même endroit. Sous le titre, un fond blanc
+      // monte avec lui, pour que l'inverse soit un vrai noir malgré le reflet de la carte.
+      &__label,
+      &__negative::after {
+        padding: 0 4px;
+        background: linear-gradient($white, $white) center bottom / calc(100% - 8px) 1px no-repeat;
+        -webkit-box-decoration-break: clone;
+        box-decoration-break: clone;
+        transition: background-size 0.3s cubic-bezier(0.3, 0.7, 0.15, 1);
+      }
+
+      &__negative {
+        position: absolute;
+        inset: 0;
+        mix-blend-mode: difference;
+        pointer-events: none;
+
+        &::after {
+          content: attr(data-title);
+          color: transparent;
+        }
+      }
     }
 
     &__description {
