@@ -13,7 +13,7 @@ main,
 body {
   color: $white;
   background-color: $background-color;
-  font-family: 'EB Garamond', serif;
+  font-family: $font;
   width: 100%;
   min-height: 100dvh;
   overflow-x: hidden;

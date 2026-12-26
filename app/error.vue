@@ -24,7 +24,7 @@ useSeoMeta({
       </button>
     </div>
     <LinksList />
-    <GridBackground />
+    <GridBackground :written="error.statusCode === 404 ? '404' : undefined" />
   </main>
 </template>
 

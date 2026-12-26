@@ -60,6 +60,8 @@ onMounted(async () => {
   let width = window.innerWidth;
   let height = window.innerHeight;
   let frame = 0;
+  let revealStart: number | undefined;
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let renderer: Awaited<ReturnType<typeof createGlassRenderer>> | undefined;
 
   const objects = MODELS.map(({ picture, pose, rotation, layout }) => ({
@@ -71,8 +73,8 @@ onMounted(async () => {
 
   const parallaxTarget = { x: 0, y: 0 };
   const parallaxCurrent = { x: 0, y: 0 };
-  const mouseTarget = { x: 0.5, y: 0.5 };
-  const mouseCurrent = { x: 0.5, y: 0.5 };
+  let pointer: { x: number; y: number } | null = null;
+  const canHover = window.matchMedia("(hover: hover)").matches;
 
   const pixelRatio = () => Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO);
   const fitCanvas = () => renderer?.setSize(width, height, pixelRatio(), PX_PER_UNIT);
@@ -94,15 +96,15 @@ onMounted(async () => {
   const onMouseMove = (event: MouseEvent) => {
     parallaxTarget.x = (event.clientX / width) * 2 - 1;
     parallaxTarget.y = -(event.clientY / height) * 2 + 1;
-    mouseTarget.x = event.clientX / width;
-    mouseTarget.y = 1 - event.clientY / height;
+    if (canHover) pointer = { x: event.clientX, y: event.clientY };
+  };
+
+  const onMouseLeave = () => {
+    pointer = null;
   };
 
   const animate = (time: number) => {
     frame = requestAnimationFrame(animate);
-
-    mouseCurrent.x = lerp(mouseCurrent.x, mouseTarget.x, 0.09);
-    mouseCurrent.y = lerp(mouseCurrent.y, mouseTarget.y, 0.09);
 
     const oldX = parallaxCurrent.x;
     const oldY = parallaxCurrent.y;
@@ -125,7 +127,7 @@ onMounted(async () => {
       ];
     });
 
-    renderer?.render(mouseCurrent);
+    renderer?.render(pointer, time, still ? INTRO_DURATION : time - (revealStart ?? time));
   };
 
   const stop = () => {
@@ -147,6 +149,7 @@ onMounted(async () => {
       fitCanvas();
       frame = requestAnimationFrame(animate);
       isLoaded.value = true;
+      revealStart ??= performance.now();
     } catch (error) {
       console.error("[FloatingModels]", error);
     } finally {
@@ -162,6 +165,7 @@ onMounted(async () => {
 
   window.addEventListener("resize", onResize);
   window.addEventListener("mousemove", onMouseMove);
+  document.documentElement.addEventListener("mouseleave", onMouseLeave);
   document.addEventListener("visibilitychange", onVisibilityChange);
   canvas.addEventListener("webglcontextlost", onContextLost);
   canvas.addEventListener("webglcontextrestored", start);
@@ -169,6 +173,7 @@ onMounted(async () => {
   cleanup = () => {
     window.removeEventListener("resize", onResize);
     window.removeEventListener("mousemove", onMouseMove);
+    document.documentElement.removeEventListener("mouseleave", onMouseLeave);
     document.removeEventListener("visibilitychange", onVisibilityChange);
     canvas.removeEventListener("webglcontextlost", onContextLost);
     canvas.removeEventListener("webglcontextrestored", start);
@@ -202,7 +207,6 @@ canvas {
   width: 100%;
   height: 100%;
   opacity: 0;
-  transition: opacity 0.6s 0.9s ease-out;
 
   &.is-loaded {
     opacity: 1;

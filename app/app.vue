@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import garamond from "~/assets/fonts/eb-garamond.woff2?url";
+import garamondItalic from "~/assets/fonts/eb-garamond-italic.woff2?url";
 import { profile, SITE_URL } from "~/data/profile";
 import { projects } from "~/data/projects";
 
 const route = useRoute();
 const { createdAt, updatedAt } = useRuntimeConfig().public;
 const { description } = profile;
-const shareImage = `${SITE_URL}/images/partage.jpg`;
+const shareImage = `${SITE_URL}/images/partage-verre.jpg`;
 
 useSeoMeta({
   title: "Simon Daguet-Kargl | Développeur web front-end Paris et Nantes",
@@ -28,7 +30,7 @@ useSeoMeta({
   mobileWebAppCapable: "yes",
   appleMobileWebAppTitle: "Simon Daguet-Kargl | Développeur Front-end Paris",
   appleMobileWebAppStatusBarStyle: "black",
-  themeColor: "#1A1A1A",
+  themeColor: "#0C0C0D",
 });
 
 const toSchool = ({ school, url }: { school: string; url: string }) => ({ "@type": "CollegeOrUniversity", name: school, url });
@@ -74,7 +76,16 @@ const structuredData = {
 };
 
 useHead({
-  link: [{ rel: "alternate", type: "text/plain", href: "/llms.txt" }],
+  link: [
+    { rel: "alternate", type: "text/plain", href: "/llms.txt" },
+    ...[garamondItalic, garamond].map((href) => ({
+      rel: "preload" as const,
+      as: "font" as const,
+      type: "font/woff2" as const,
+      crossorigin: "anonymous" as const,
+      href,
+    })),
+  ],
   script: [{ type: "application/ld+json", innerHTML: JSON.stringify(structuredData) }],
 });
 
@@ -85,6 +96,11 @@ useHead({
     class: () =>
       route.name !== "index" || modelsLoaded.value ? "models-loaded" : "",
   },
+});
+
+// Avant que la classe n'arrive sur la page, pour que chaque soulignement connaisse son délai.
+watch(modelsLoaded, (loaded) => {
+  if (loaded) delayUnderlines();
 });
 
 const reducedMotion = ref(false);

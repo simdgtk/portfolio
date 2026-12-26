@@ -28,26 +28,21 @@ href="mailto:simondaguetkargl@gmail.com" class="legal__link"
           Dernière mise à jour : avril 2025
         </p>
       </div>
-      <div class="legal__block legal__hosting">
-        <h2 class="legal__subtitle">Crédits</h2>
-        <p class="legal__text">
-          <a href="https://medium.com/@alexandre.pujol/ascii-hover-effect-with-shader-and-post-processing-part-1-589064c33385" target="_blank" rel="noopener noreferrer">ASCII Hover effect with shader and post-processing - Alexandre PUJOL</a>
-        </p>
-      </div>
     </div>
   </section>
 
 </template>
 <style lang="scss" scoped>
 .legal {
-  max-height: 100dvh;
+  display: flex;
+  height: 100dvh;
   overflow: auto;
-  margin: 0 auto;
 
+  // Des marges automatiques plutôt qu'un alignement : sur un petit écran, le haut reste accessible.
   &__container {
     max-width: 750px;
-    margin: 0 auto;
-    padding: 4rem 2rem;
+    margin: auto;
+    padding: 6rem 2rem;
   }
 
   &__title {
@@ -55,7 +50,7 @@ href="mailto:simondaguetkargl@gmail.com" class="legal__link"
     margin-bottom: 1rem;
   }
 
-  &__block {
+  &__block:not(:last-child) {
     margin-bottom: 1.5rem;
   }
 

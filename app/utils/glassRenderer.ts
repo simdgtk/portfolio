@@ -1,4 +1,3 @@
-import { CELL_SIZE, asciiFragment, drawCharacters } from "./asciiEffect";
 import type { GlassPicture } from "./glassPictures";
 import {
   GLINT_RADIUS,
@@ -10,6 +9,8 @@ import {
   glintVertex,
   screenVertex,
 } from "./glassShaders";
+import { DELAY_STEP, HIGHLIGHT_MARGIN, createHighlightCells, drawGlyphs, highlightFragment } from "./highlightEffect";
+import { INTRO_DURATION, createBlocks, gridOffset } from "./intro";
 
 export type Vec3 = [number, number, number];
 
@@ -193,13 +194,42 @@ export async function createGlassRenderer(
 
   const glass = createProgram(gl, glassVertex, glassFragment);
   const glints = createProgram(gl, glintVertex, glintFragment);
-  const screen = createProgram(gl, screenVertex, asciiFragment);
+  const screen = createProgram(gl, screenVertex, highlightFragment);
 
-  const characters = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, characters);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, drawCharacters());
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  const useNearest = () => {
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  };
+
+  // Un octet par case de la grille.
+  const setCells = (texture: WebGLTexture, columns: number, rows: number, bytes: Uint8Array) => {
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, columns, rows, 0, gl.RED, gl.UNSIGNED_BYTE, bytes);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    useNearest();
+  };
+
+  const glyphs = gl.createTexture();
+  const setGlyphs = (ratio: number) => {
+    const { canvas, ramp, shapes } = drawGlyphs(ratio);
+    gl.bindTexture(gl.TEXTURE_2D, glyphs);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, canvas);
+    useNearest();
+    gl.useProgram(screen.program);
+    gl.uniform1fv(screen.uniform("uRamp"), ramp);
+    gl.uniform3fv(screen.uniform("uShapes"), shapes);
+  };
+
+  const highlights = gl.createTexture();
+  const highlightCells = createHighlightCells();
+
+  const delays = gl.createTexture();
+  const setDelays = (width: number, height: number) => {
+    const { columns, rows, cells } = createBlocks(width, height);
+    const bytes = Uint8Array.from(cells, ({ delay }) => Math.min(255, delay / DELAY_STEP));
+    setCells(delays, columns, rows, bytes);
+  };
 
   const loaded = await Promise.all(
     models.map(async (model) => {
@@ -235,7 +265,7 @@ export async function createGlassRenderer(
   type Program = ReturnType<typeof createProgram>;
   type Item = (typeof loaded)[number];
 
-  // La scène est dessinée en couleurs linéaires, anticrénelée, puis recopiée à l'écran par l'effet ASCII.
+  // La scène est dessinée en couleurs linéaires, anticrénelée, puis recopiée à l'écran par l'effet de survol.
   // Seules les zones occupées par le verre le sont : l'écran entier coûterait bien plus que le verre.
   const color = gl.createRenderbuffer();
   const depth = gl.createRenderbuffer();
@@ -244,7 +274,7 @@ export async function createGlassRenderer(
   let scene: WebGLTexture | null = null;
   let target = [0, 0] as [width: number, height: number];
   let resolution = [1, 1] as [width: number, height: number];
-  let pixelRatio = 1;
+  let pixelRatio = 0;
   let pixelsPerUnit = 1;
 
   gl.enable(gl.CULL_FACE);
@@ -256,9 +286,12 @@ export async function createGlassRenderer(
     canvas.style.width = `${width}px`;
     canvas.style.height = `${height}px`;
     resolution = [width, height];
+    if (ratio !== pixelRatio) setGlyphs(ratio);
     pixelRatio = ratio;
     pixelsPerUnit = unit;
     target = [0, 0];
+    setDelays(width, height);
+    highlightCells.setSize(width, height);
   };
 
   const growTarget = (regions: Region[]) => {
@@ -299,7 +332,7 @@ export async function createGlassRenderer(
   type Placed = Item & ReturnType<typeof turnOf>;
 
   const regionOf = ({ turn, mesh, model }: Placed): Region => {
-    const margin = Math.hypot(...turn.map((row) => row[0]!)) * GLINT_RADIUS + CELL_SIZE / pixelsPerUnit;
+    const margin = Math.hypot(...turn.map((row) => row[0]!)) * GLINT_RADIUS + HIGHLIGHT_MARGIN / pixelsPerUnit;
     const [x, y] = [0, 1].map((axis) => {
       const row = turn[axis]!;
       const middle = dot(row, mesh.center) + model.position[axis]!;
@@ -356,7 +389,7 @@ export async function createGlassRenderer(
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, item.model.picture.peaks.length);
   };
 
-  const drawRegion = ({ left, bottom, right, top }: Region, items: Placed[], mouse: { x: number; y: number }) => {
+  const drawRegion = ({ left, bottom, right, top }: Region, items: Placed[], elapsed: number) => {
     const [width, height] = target;
     gl.bindFramebuffer(gl.FRAMEBUFFER, smooth);
     gl.viewport(-left, -bottom, canvas.width, canvas.height);
@@ -378,15 +411,20 @@ export async function createGlassRenderer(
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(left, bottom, right - left, top - bottom);
     gl.useProgram(screen.program);
-    bindTextures(screen, { uScene: scene, uCharacters: characters });
+    bindTextures(screen, { uScene: scene, uGlyphs: glyphs, uCells: highlights, uDelays: delays });
     gl.uniform2f(screen.uniform("uOrigin"), left, bottom);
     gl.uniform2f(screen.uniform("uPixels"), canvas.width, canvas.height);
     gl.uniform2fv(screen.uniform("uResolution"), resolution);
-    gl.uniform2f(screen.uniform("uMouse"), mouse.x, mouse.y);
+    gl.uniform2f(screen.uniform("uGrid"), gridOffset(resolution[0]), gridOffset(resolution[1]));
+    gl.uniform1f(screen.uniform("uElapsed"), elapsed);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 
-  const render = (mouse: { x: number; y: number }) => {
+  // `pointer` : la souris en pixels, ou rien si elle n'est pas là. `elapsed` : l'avancement de l'entrée.
+  const render = (pointer: { x: number; y: number } | null, now: number, elapsed: number) => {
+    const { columns, rows, bytes } = highlightCells.update(elapsed < INTRO_DURATION ? null : pointer, now);
+    setCells(highlights, columns, rows, bytes);
+
     const items = loaded.map((item) => ({ ...item, ...turnOf(item) }));
     let regions: Region[] = [];
     for (let region of items.map(regionOf)) {
@@ -395,7 +433,7 @@ export async function createGlassRenderer(
       regions = [...regions.filter((other) => !overlaps(region, other)), region];
     }
     growTarget(regions);
-    regions.forEach((region) => drawRegion(region, items, mouse));
+    regions.forEach((region) => drawRegion(region, items, elapsed));
   };
 
   // Rend d'un coup toute la mémoire de la carte graphique.
